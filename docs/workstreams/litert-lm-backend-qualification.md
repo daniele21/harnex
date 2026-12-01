@@ -98,6 +98,31 @@ retain workstream reachability via the active workstreams index instead. Upstrea
 0.16.1 Flow terminal callback linkage failure; use the documented direct callback
 API for discovery, not a claim that the upstream defect is fixed.
 
+Second CI attempt: all three repository/documentation gates passed, and the
+probe reached Android packaging with the LiteRT AAR resolved. Instrumentation
+classpath resolution failed because the now-unused explicit coroutines 1.10.2
+conflicted with the app's resolved 1.9.0. Remove that test-only dependency;
+retain upstream runtime dependencies and direct callbacks.
+
+## Next contract slice (design, not implemented)
+
+- `Profiles.kt`: retain GGUF profiles and exact existing behavior, extract common
+  artifact identity and runtime profile fields, with typed backend-specific
+  execution options rather than adding LiteRT fields to GGUF.
+- `InferenceBackend.kt` and `StoredModelBackendSource.kt`: enforce profile,
+  artifact-format and selected-backend agreement before native initialization;
+  use truthful prompt admission. Do not model a Conversation as reusable KV
+  context until its lifecycle and token accounting are demonstrated.
+- `ModelStore.kt` / `FileSystemModelStore.kt`: retain existing digest and GGUF
+  filesystem layout; extend the canonical store to explicitly identify format,
+  reject conflicting format claims for one digest and preserve atomic verification.
+- `ModelInstallation.kt`: preserve existing GGUF inspection and Qwen manifests;
+  route by explicit format to the responsible inspector, not filename heuristics.
+  The catalog remains fail-closed until LiteRT artifact and installer proof exist.
+
+Model candidate identity and upstream links are in the probe README. Full source
+revision attestation, device compatibility and numeric fidelity remain open.
+
 Next discriminating action: compile the standalone probe with the pinned AAR,
 then run the exact E2B artifact on CPU and GPU separately; collect failures as
 evidence rather than introducing fallback. No measured results yet.

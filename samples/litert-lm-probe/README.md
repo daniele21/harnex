@@ -12,13 +12,24 @@ From the Harnex root with the usual Android build prerequisites:
 ./gradlew -p samples/litert-lm-probe :app:assembleDebug :app:assembleDebugAndroidTest
 ```
 
-For a physical test, obtain a reviewed compatible Gemma 4 E2B .litertlm artifact
-and its expected SHA-256 and size from a trusted independent manifest/source.
-Set MODEL, EXPECTED_SHA256 and EXPECTED_SIZE_BYTES to those values. Do not
-derive the expected identity from an untrusted download. Install both APKs,
+For physical discovery, the initial candidate is `gemma-4-E2B-it.litertlm`
+from [litert-community/gemma-4-E2B-it-litert-lm](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm).
+The publisher's [LFS pointer](https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/raw/main/gemma-4-E2B-it.litertlm)
+reports SHA-256 `181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c`
+and 2588147712 bytes. The model card lists Apache-2.0. A
+[third-party pin snapshot](https://kai9000.com/docs/knowledge/litert/models/)
+reports matching identity at revision `9262660a1676eed6d0c477ab1a86344430854664`;
+this revision is a candidate until independently confirmed against the publisher's
+pinned LFS pointer/tree. Do not promote it to a production catalog on this evidence.
+The test uses the expected SHA and size, not the filename or a mutable URL.
+Set MODEL to the reviewed local file, and use the expected values below.
+Do not derive the expected identity from downloaded bytes. Review terms and
+compatibility before admission. Install both APKs,
 then provision the model into the debug app's private directory:
 
 ```bash
+EXPECTED_SHA256=181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c
+EXPECTED_SIZE_BYTES=2588147712
 PKG=io.github.daniele21.localllm.litertprobe
 adb install -r samples/litert-lm-probe/app/build/outputs/apk/debug/app-debug.apk
 adb install -r samples/litert-lm-probe/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
