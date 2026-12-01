@@ -90,6 +90,14 @@ Durable docs affected as later outcomes land: architecture, ADR 0014 successor
 if necessary, model installation/catalog, embedded SDK contract and release/device
 evidence. Retire this workstream after transfer.
 
+First CI attempt: normal Validate passed; probe failed before compilation because
+bootstrap regenerated an already pinned wrapper without its checksum. Reuse the
+tracked wrapper. Documentation gates rejected the current-state context budget;
+retain workstream reachability via the active workstreams index instead. Upstream
+[issue #3334](https://github.com/google-ai-edge/LiteRT-LM/issues/3334) reports a
+0.16.1 Flow terminal callback linkage failure; use the documented direct callback
+API for discovery, not a claim that the upstream defect is fixed.
+
 Next discriminating action: compile the standalone probe with the pinned AAR,
 then run the exact E2B artifact on CPU and GPU separately; collect failures as
 evidence rather than introducing fallback. No measured results yet.

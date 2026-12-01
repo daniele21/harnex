@@ -3,7 +3,7 @@
 Developer-only experiment; no Harnex SDK or production backend integration yet.
 Pinned Android AAR 0.16.1 (candidate compatible with Kotlin 2.2), AGP 9.3.1,
 ARM64, API 26+. No network permission, no bundled weights or real Property data.
-Uses upstream Kotlin Engine and streamed Conversation; requests CPU or GPU
+Uses upstream Kotlin Engine and direct streaming callbacks; requests CPU or GPU
 explicitly without fallback. Does not certify NPU support or effective placement.
 
 From the Harnex root with the usual Android build prerequisites:
@@ -37,7 +37,7 @@ Record exact app revision, AAR, model digest/size, device/OS/SoC, requested
 backend, status and content-free timings. The test verifies bytes before
 initialization and checks that streamed synthetic output contains 42.
 First chunk latency is not necessarily TTFT; no token counts are inferred.
-Coroutine timeout is not native cancellation proof. Engine initialization
+The 60-second callback wait is not native cancellation proof. Engine initialization
 and native teardown still require an external test watchdog and physical
 lifecycle qualification. Do not use the probe for sensitive inputs.
 

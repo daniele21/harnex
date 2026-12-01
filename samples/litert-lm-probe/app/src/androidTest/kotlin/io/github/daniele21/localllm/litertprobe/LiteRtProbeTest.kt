@@ -7,13 +7,16 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.MessageCallback
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import java.security.MessageDigest
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(AndroidJUnit4::class)
 class LiteRtProbeTest {
@@ -51,9 +54,12 @@ class LiteRtProbeTest {
                 val requestStart = SystemClock.elapsedRealtime()
                 var firstChunkMs: Long? = null
                 val output = StringBuilder()
-                runBlocking {
-                    withTimeout(60_000L) {
-                        conversation.sendMessageAsync("What is 6 times 7? Reply with only the number.").collect { message ->
+                val terminal = CountDownLatch(1)
+                val failure = AtomicReference<Throwable?>()
+                conversation.sendMessageAsync(
+                    "What is 6 times 7? Reply with only the number.",
+                    object : MessageCallback {
+                        override fun onMessage(message: Message) {
                             val chunk = message.toString()
                             if (chunk.isNotBlank()) {
                                 if (firstChunkMs == null) {
@@ -62,8 +68,19 @@ class LiteRtProbeTest {
                                 output.append(chunk)
                             }
                         }
-                    }
-                }
+
+                        override fun onDone() {
+                            terminal.countDown()
+                        }
+
+                        override fun onError(throwable: Throwable) {
+                            failure.set(throwable)
+                            terminal.countDown()
+                        }
+                    },
+                )
+                assertTrue("No terminal callback within 60 seconds", terminal.await(60, TimeUnit.SECONDS))
+                failure.get()?.let { throw AssertionError("Native inference failed", it) }
                 val durationMs = SystemClock.elapsedRealtime() - requestStart
                 assertTrue("No streamed content", firstChunkMs != null)
                 assertTrue("Synthetic answer did not include 42", Regex("\\b42\\b").containsMatchIn(output))

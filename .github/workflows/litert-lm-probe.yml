@@ -7,6 +7,7 @@ on:
       - ".github/workflows/litert-lm-probe.yml"
       - "gradle/wrapper/**"
       - "gradlew"
+      - "bootstrap-wrapper.sh"
   workflow_dispatch:
 
 permissions:
@@ -30,7 +31,7 @@ jobs:
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v6
       - name: Prepare wrapper
-        run: bash bootstrap-wrapper.sh
+        run: chmod +x gradlew
       - name: Compile isolated APK and instrumentation APK
         run: ./gradlew --no-configuration-cache -p samples/litert-lm-probe :app:assembleDebug :app:assembleDebugAndroidTest
       - uses: actions/upload-artifact@v7

@@ -42,10 +42,6 @@ That Play run observed the **same Play App Signing SHA-256 digest for Harnex and
 
 CA-0..4 are integrated; concrete model/runtime/residency authority stays in Harnex. OMB-6B identity approval, OMB-8 measured quality execution and physical evidence remain open. Model-evaluation work is integrated through EVAL-D-09. Local inference Activity/audit is integrated under ADR 0017 with bounded encrypted app-private history and verified Binder caller attribution; normal telemetry stays content-free.
 
-## LiteRT-LM discovery
-
-The active [LiteRT-LM qualification workstream](workstreams/litert-lm-backend-qualification.md) isolates second-backend discovery from production runtime and SDK releases; no LiteRT capability is admitted yet.
-
 ## Embedded Android SDK (development integration)
 
 The [LocalMaind context admission workstream](workstreams/embedded-context-admission.md) tracks the narrow external-app token-budget handoff; the existing embedded runtime and app ownership boundaries remain unchanged.
