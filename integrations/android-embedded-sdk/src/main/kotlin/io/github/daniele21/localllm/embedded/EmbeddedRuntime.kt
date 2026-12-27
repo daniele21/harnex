@@ -291,11 +291,7 @@ class EmbeddedRuntime private constructor(
         fun open(context: Context, configuration: EmbeddedConfiguration): EmbeddedRuntime =
             open(context, configuration, EmbeddedVisionMode.ON_DEMAND)
 
-        fun open(
-            context: Context,
-            configuration: EmbeddedConfiguration,
-            visionMode: EmbeddedVisionMode,
-        ): EmbeddedRuntime {
+        fun open(context: Context, configuration: EmbeddedConfiguration, visionMode: EmbeddedVisionMode): EmbeddedRuntime {
             requireWorkerThread()
             val resolved = EmbeddedModelPolicy.resolve(configuration, Runtime.getRuntime().availableProcessors())
             return EmbeddedRuntime(context.applicationContext, resolved, configuration.modelId, visionMode)
