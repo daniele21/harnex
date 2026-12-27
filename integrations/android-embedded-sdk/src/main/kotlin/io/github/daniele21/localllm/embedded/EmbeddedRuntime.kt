@@ -87,9 +87,10 @@ class EmbeddedRuntime private constructor(
     context: Context,
     private val resolved: ResolvedUseCase,
     val modelId: String,
+    val visionMode: EmbeddedVisionMode,
 ) : AutoCloseable {
     private val closed = AtomicBoolean(false)
-    private val visionProjector = EmbeddedVisionProjector(context)
+    private val visionProjector = EmbeddedVisionProjector(context, EmbeddedVisionPolicy.resolve(modelId), visionMode)
     private val modelStore = FileSystemModelStore(File(context.noBackupFilesDir, MODEL_DIRECTORY))
     private val registry =
         object : ModelProfileRegistry {
@@ -106,14 +107,13 @@ class EmbeddedRuntime private constructor(
             modelStore = modelStore,
             backend = LlamaCppInferenceBackend(
                 nativeLibraryDir = File(context.applicationInfo.nativeLibraryDir),
-                visionProjectorFile = visionProjector.file,
+                visionProjectorFile = visionProjector.file.takeUnless { visionMode == EmbeddedVisionMode.DISABLED },
             ),
         )
     private val client: LocalLlmClient = InProcessLocalLlmClient(runtime)
 
     /** Optional multimodal capability keeps projector lifetime out of the text facade. */
     val vision: EmbeddedVisionCapability by lazy {
-        check(modelId == EmbeddedModelPolicy.INITIAL_MODEL_ID) { "Selected embedded model is text-only" }
         EmbeddedVisionCapability(
             projector = visionProjector,
             client = client,
@@ -288,10 +288,17 @@ class EmbeddedRuntime private constructor(
         internal const val INSTALL_STAGING_DIRECTORY = "harnex-embedded-install-staging"
 
         /** No Binder service, Host installation, Host authorization or prompt-content audit store. */
-        fun open(context: Context, configuration: EmbeddedConfiguration): EmbeddedRuntime {
+        fun open(context: Context, configuration: EmbeddedConfiguration): EmbeddedRuntime =
+            open(context, configuration, EmbeddedVisionMode.ON_DEMAND)
+
+        fun open(
+            context: Context,
+            configuration: EmbeddedConfiguration,
+            visionMode: EmbeddedVisionMode,
+        ): EmbeddedRuntime {
             requireWorkerThread()
             val resolved = EmbeddedModelPolicy.resolve(configuration, Runtime.getRuntime().availableProcessors())
-            return EmbeddedRuntime(context.applicationContext, resolved, configuration.modelId)
+            return EmbeddedRuntime(context.applicationContext, resolved, configuration.modelId, visionMode)
         }
 
         private fun requireWorkerThread() {

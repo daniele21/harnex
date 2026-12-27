@@ -1,8 +1,6 @@
 package io.github.daniele21.localllm.embedded
 
 import android.content.Context
-import io.github.daniele21.localllm.catalog.CatalogGgufArtifact
-import io.github.daniele21.localllm.contracts.ModelDigest
 import io.github.daniele21.localllm.download.AllowedSourceHost
 import io.github.daniele21.localllm.download.AllowlistedHttpsSourcePolicy
 import io.github.daniele21.localllm.download.DownloadCancellationToken
@@ -14,18 +12,22 @@ import io.github.daniele21.localllm.download.SecureModelDownloader
 import io.github.daniele21.localllm.download.VerifiedDownloadCopyRequest
 import io.github.daniele21.localllm.download.VerifiedDownloadCopyResult
 import java.io.File
-import java.net.URI
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 /**
- * Experimental 2B-only image projector. The fixed source is never a consumer-supplied URL.
+ * Model-specific image projector. The fixed source is never a consumer-supplied URL.
  * Reuses the SDK's secure download and copy verification; the backend opens only this private file.
  */
-internal class EmbeddedVisionProjector(context: Context) {
-    private val directory = File(context.noBackupFilesDir, "harnex-embedded-vision")
+internal class EmbeddedVisionProjector(
+    context: Context,
+    spec: ProjectorSpec = EmbeddedVisionPolicy.resolve(EmbeddedModelPolicy.INITIAL_MODEL_ID),
+    private val mode: EmbeddedVisionMode = EmbeddedVisionMode.ON_DEMAND,
+) {
+    private val artifact = spec.artifact
+    private val directory = File(context.noBackupFilesDir, spec.folder)
     val file = File(directory, "mmproj-f16.gguf")
     private val downloadsDirectory = File(directory, "verified-downloads")
     private val downloader = SecureModelDownloader(
@@ -39,13 +41,17 @@ internal class EmbeddedVisionProjector(context: Context) {
     )
     private val verifiedAccess = FileSystemVerifiedDownloadAccess(downloadsDirectory)
 
-    fun verified(): Boolean = file.isFile && file.length() == PROJECTOR_BYTES && sha256(file) == PROJECTOR_SHA256
+    fun verified(): Boolean = mode != EmbeddedVisionMode.DISABLED && file.isFile &&
+        file.length() == artifact.sizeBytes && sha256(file) == artifact.digest.sha256
 
+    @Synchronized
     fun ensureReady(cancel: DownloadCancellationToken, progress: DownloadProgressObserver) {
+        check(mode != EmbeddedVisionMode.DISABLED) { "Vision disabled" }
         if (verified()) return
+        EmbeddedVisionPolicy.requireDownload(mode)
         downloader.recoverInterruptedDownloads()
         check(!cancel.isCancelled()) { "Vision preparation cancelled" }
-        val result = downloader.download(ModelDownloadRequest(PROJECTOR, preservePartialOnCancel = true), progress, cancel)
+        val result = downloader.download(ModelDownloadRequest(artifact, preservePartialOnCancel = true), progress, cancel)
         val handle = when (result) {
             is ModelDownloadResult.Success -> result.handle
             is ModelDownloadResult.Cancelled -> error("Vision download cancelled")
@@ -57,7 +63,7 @@ internal class EmbeddedVisionProjector(context: Context) {
         val temporary = File.createTempFile("projector-", ".part", directory)
         try {
             val copied = verifiedAccess.copyTo(
-                VerifiedDownloadCopyRequest(handle, ModelDigest(PROJECTOR_SHA256), PROJECTOR_BYTES),
+                VerifiedDownloadCopyRequest(handle, artifact.digest, artifact.sizeBytes),
                 temporary,
             )
             check(copied is VerifiedDownloadCopyResult.Success) {
@@ -92,21 +98,5 @@ internal class EmbeddedVisionProjector(context: Context) {
             }
         }
         return digest.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
-    }
-
-    private companion object {
-        const val PROJECTOR_BYTES = 668_227_264L
-        const val PROJECTOR_SHA256 = "7035e9cb8d7c6a9681d07eef9a364783e86ea4cd73faab2eabb4f43a101830c7"
-        val PROJECTOR = CatalogGgufArtifact(
-            digest = ModelDigest(PROJECTOR_SHA256),
-            sizeBytes = PROJECTOR_BYTES,
-            downloadUri = URI(
-                "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/" +
-                    "1c466474d208da1a7c4b8cb87ebcdac78f160e34/mmproj-F16.gguf?download=true",
-            ),
-            architecture = "qwen35",
-            quantization = "F16",
-            fileName = "mmproj-F16.gguf",
-        )
     }
 }
