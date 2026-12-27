@@ -13,6 +13,7 @@ import io.github.daniele21.localllm.catalog.ModelProfileKey
 import io.github.daniele21.localllm.contracts.ApplicationId
 import io.github.daniele21.localllm.contracts.ModelDigest
 import io.github.daniele21.localllm.contracts.UseCaseId
+import io.github.daniele21.localllm.download.FileSystemVerifiedDownloadAccess
 import io.github.daniele21.localllm.download.VerifiedDownloadAccess
 import io.github.daniele21.localllm.download.VerifiedDownloadAccessFailureCode
 import io.github.daniele21.localllm.download.VerifiedDownloadCopyRequest
@@ -20,6 +21,7 @@ import io.github.daniele21.localllm.download.VerifiedDownloadCopyResult
 import io.github.daniele21.localllm.download.VerifiedDownloadHandle
 import io.github.daniele21.localllm.models.ArtifactSource
 import io.github.daniele21.localllm.models.GgufArtifact
+import io.github.daniele21.localllm.store.FileSystemModelStore
 import io.github.daniele21.localllm.store.ModelImportErrorCode
 import io.github.daniele21.localllm.store.ModelImportException
 import io.github.daniele21.localllm.store.ModelStore
@@ -217,6 +219,43 @@ class VerifiedModelInstallerTest {
         assertEquals(0, access.copyCount)
     }
 
+    @Test
+    fun privateInstallRetainsDownloadOnFailureAndPublishesSameInodeOnRetry() {
+        val root = Files.createTempDirectory("private-install").toFile()
+        try {
+            val holding = File(root, "download")
+            val access = FileSystemVerifiedDownloadAccess(holding)
+            val file = File(holding, "verified/${DIGEST.sha256}.verified")
+            file.writeBytes(MODEL_BYTES)
+            val store = FileSystemModelStore(File(root, "store"))
+            val staging = File(root, "stage")
+            var architecture = "wrong"
+            val installer = VerifiedModelInstaller(
+                staging,
+                access,
+                GgufArtifactInspector {
+                    assertTrue(Files.isSameFile(file.toPath(), it.toPath()))
+                    GgufArtifactInspectionResult.Success(GgufArtifactMetadata(3u, architecture, "test", 15L))
+                },
+                store,
+                usePrivateStaging = true,
+            )
+            assertTrue(installer.install(request()) is ModelInstallationResult.Failure)
+            assertTrue(file.readBytes().contentEquals(MODEL_BYTES))
+            assertTrue(staging.listFiles().orEmpty().isEmpty())
+            assertTrue(store.find(DIGEST) == null)
+            architecture = ARCHITECTURE
+            val witness = Files.createLink(root.resolve("witness").toPath(), file.toPath())
+            assertTrue(installer.install(request()) is ModelInstallationResult.Success)
+            assertFalse(file.exists())
+            assertTrue(Files.isSameFile(witness, requireNotNull(store.find(DIGEST)).file.toPath()))
+            assertTrue(store.verify(DIGEST).valid)
+            assertTrue(staging.listFiles().orEmpty().isEmpty())
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
     private fun installer(root: File, access: VerifiedDownloadAccess, store: ModelStore): VerifiedModelInstaller = VerifiedModelInstaller(
         File(root, "staging"),
         access,
@@ -331,7 +370,7 @@ class VerifiedModelInstallerTest {
 
     private companion object {
         val MODEL_BYTES = "verified-model".toByteArray()
-        val DIGEST = ModelDigest("a".repeat(64))
+        val DIGEST = ModelDigest("3326723577b96bc7d05ecdb8a32ac917ce7eb053152f145b609635ebdbaf8d46")
         val TARGET = CatalogTarget(ApplicationId("phone-test"), UseCaseId("manual"))
         val PROFILE_KEY = ModelProfileKey("test-q4-profile")
         const val ARCHITECTURE = "qwen35"

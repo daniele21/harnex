@@ -148,7 +148,8 @@ class EmbeddedRuntime private constructor(
         val verifiedAccess = FileSystemVerifiedDownloadAccess(downloadRoot)
         val installer =
             VerifiedModelInstaller(
-                stagingDirectory = File(context.cacheDir, INSTALL_STAGING_DIRECTORY),
+                stagingDirectory = File(context.noBackupFilesDir, INSTALL_STAGING_DIRECTORY),
+                usePrivateStaging = true,
                 verifiedDownloads = verifiedAccess,
                 inspector = LlamaCppGgufArtifactInspector(),
                 modelStore = modelStore,

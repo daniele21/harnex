@@ -6,12 +6,14 @@ import io.github.daniele21.localllm.catalog.CatalogReleaseId
 import io.github.daniele21.localllm.catalog.CatalogTarget
 import io.github.daniele21.localllm.catalog.ModelProfileKey
 import io.github.daniele21.localllm.contracts.ModelDigest
+import io.github.daniele21.localllm.download.FileSystemVerifiedDownloadAccess
 import io.github.daniele21.localllm.download.VerifiedDownloadAccess
 import io.github.daniele21.localllm.download.VerifiedDownloadAccessFailureCode
 import io.github.daniele21.localllm.download.VerifiedDownloadCopyRequest
 import io.github.daniele21.localllm.download.VerifiedDownloadCopyResult
 import io.github.daniele21.localllm.download.VerifiedDownloadHandle
 import io.github.daniele21.localllm.models.GgufArtifact
+import io.github.daniele21.localllm.store.FileSystemModelStore
 import io.github.daniele21.localllm.store.ModelImportException
 import io.github.daniele21.localllm.store.ModelStore
 import java.io.File
@@ -130,6 +132,18 @@ class VerifiedModelInstaller(
     private val modelStore: ModelStore,
 ) {
     private val stagingRoot = controlledStagingRoot(stagingDirectory)
+    private var privateStaging = false
+
+    /** For co-located private storage and a trusted read-only inspector only. */
+    constructor(
+        stagingDirectory: File,
+        verifiedDownloads: FileSystemVerifiedDownloadAccess,
+        inspector: GgufArtifactInspector,
+        modelStore: FileSystemModelStore,
+        usePrivateStaging: Boolean,
+    ) : this(stagingDirectory, verifiedDownloads, inspector, modelStore) {
+        privateStaging = usePrivateStaging
+    }
 
     fun install(
         request: ModelInstallationRequest,
@@ -183,7 +197,11 @@ class VerifiedModelInstaller(
 
             emit(observer, installationId, ModelInstallationStage.IMPORTING)
             val stored = try {
-                modelStore.import(staged, request.profile.artifact)
+                if (privateStaging && modelStore is FileSystemModelStore) {
+                    modelStore.adoptStaged(staged, request.profile.artifact)
+                } else {
+                    modelStore.import(staged, request.profile.artifact)
+                }
             } catch (error: ModelImportException) {
                 return fail(
                     observer,
@@ -244,15 +262,16 @@ class VerifiedModelInstaller(
     }
 
     private fun copyVerifiedDownload(request: ModelInstallationRequest, staged: File): InstallationFailure? {
-        val copied =
-            verifiedDownloads.copyTo(
-                VerifiedDownloadCopyRequest(
-                    handle = request.handle,
-                    expectedDigest = request.release.artifact.digest,
-                    expectedSizeBytes = request.release.artifact.sizeBytes,
-                ),
-                staged,
-            )
+        val descriptor = VerifiedDownloadCopyRequest(
+            handle = request.handle,
+            expectedDigest = request.release.artifact.digest,
+            expectedSizeBytes = request.release.artifact.sizeBytes,
+        )
+        val copied = if (privateStaging && verifiedDownloads is FileSystemVerifiedDownloadAccess) {
+            verifiedDownloads.stageForInstall(descriptor, staged)
+        } else {
+            verifiedDownloads.copyTo(descriptor, staged)
+        }
         return when (copied) {
             is VerifiedDownloadCopyResult.Success -> null
 

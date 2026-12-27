@@ -31,7 +31,15 @@ class FileSystemModelStore(private val rootDirectory: File, private val bufferSi
         )
     }
 
-    override fun import(source: File, artifact: GgufArtifact): StoredModel {
+    override fun import(source: File, artifact: GgufArtifact): StoredModel = publish(source, artifact, false)
+
+    /** Consume an installer-owned immutable staging entry on the same filesystem. */
+    fun adoptStaged(source: File, artifact: GgufArtifact): StoredModel {
+        require(!Files.isSymbolicLink(source.toPath()))
+        return publish(source, artifact, true)
+    }
+
+    private fun publish(source: File, artifact: GgufArtifact, adopt: Boolean): StoredModel {
         validateSource(source)
         val expectedDigest = canonicalImportDigest(artifact.digest)
         val expectedSize = artifact.sizeBytes
@@ -47,7 +55,7 @@ class FileSystemModelStore(private val rootDirectory: File, private val bufferSi
 
         val stagingDirectory = File(rootDirectory, STAGING_DIRECTORY)
         ensureDirectory(stagingDirectory)
-        val temporaryFile = try {
+        val temporaryFile = if (adopt) source else try {
             File.createTempFile("model-import-", ".part", stagingDirectory)
         } catch (error: IOException) {
             throw ModelImportException(
@@ -58,7 +66,7 @@ class FileSystemModelStore(private val rootDirectory: File, private val bufferSi
         }
 
         try {
-            val copied = copyAndDigest(source, temporaryFile)
+            val copied = if (adopt) DigestedFile(digest(source), source.length()) else copyAndDigest(source, temporaryFile)
             if (copied.sizeBytes != expectedSize) {
                 throw ModelImportException(
                     ModelImportErrorCode.SIZE_MISMATCH,
@@ -91,7 +99,7 @@ class FileSystemModelStore(private val rootDirectory: File, private val bufferSi
                 error,
             )
         } finally {
-            if (temporaryFile.exists()) temporaryFile.delete()
+            if (!adopt && temporaryFile.exists()) temporaryFile.delete()
         }
     }
 
