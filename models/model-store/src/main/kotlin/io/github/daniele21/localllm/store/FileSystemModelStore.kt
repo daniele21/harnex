@@ -55,14 +55,18 @@ class FileSystemModelStore(private val rootDirectory: File, private val bufferSi
 
         val stagingDirectory = File(rootDirectory, STAGING_DIRECTORY)
         ensureDirectory(stagingDirectory)
-        val temporaryFile = if (adopt) source else try {
-            File.createTempFile("model-import-", ".part", stagingDirectory)
-        } catch (error: IOException) {
-            throw ModelImportException(
-                ModelImportErrorCode.IO_FAILURE,
-                "Unable to create a model import staging file",
-                error,
-            )
+        val temporaryFile = if (adopt) {
+            source
+        } else {
+            try {
+                File.createTempFile("model-import-", ".part", stagingDirectory)
+            } catch (error: IOException) {
+                throw ModelImportException(
+                    ModelImportErrorCode.IO_FAILURE,
+                    "Unable to create a model import staging file",
+                    error,
+                )
+            }
         }
 
         try {
