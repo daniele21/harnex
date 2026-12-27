@@ -66,18 +66,7 @@ class FileSystemModelStore(private val rootDirectory: File, private val bufferSi
 
         try {
             val copied = if (adopt) DigestedFile(digest(source), source.length()) else copyAndDigest(source, temporaryFile)
-            if (copied.sizeBytes != expectedSize) {
-                throw ModelImportException(
-                    ModelImportErrorCode.SIZE_MISMATCH,
-                    "Model size mismatch: expected $expectedSize bytes, copied ${copied.sizeBytes} bytes",
-                )
-            }
-            if (copied.digest != expectedDigest) {
-                throw ModelImportException(
-                    ModelImportErrorCode.DIGEST_MISMATCH,
-                    "Model digest mismatch: expected ${expectedDigest.sha256}, computed ${copied.digest.sha256}",
-                )
-            }
+            validateContent(copied, expectedSize, expectedDigest)
 
             ensureDirectory(destination.parentFile)
             existingImport(destination, expectedDigest, expectedSize)?.let { return it }
@@ -166,6 +155,21 @@ class FileSystemModelStore(private val rootDirectory: File, private val bufferSi
             totalBytes = entries.sumOf { it.sizeBytes },
             entries = entries,
         )
+    }
+
+    private fun validateContent(copied: DigestedFile, expectedSize: Long, expectedDigest: ModelDigest) {
+        if (copied.sizeBytes != expectedSize) {
+            throw ModelImportException(
+                ModelImportErrorCode.SIZE_MISMATCH,
+                "Model size mismatch: expected $expectedSize bytes, copied ${copied.sizeBytes} bytes",
+            )
+        }
+        if (copied.digest != expectedDigest) {
+            throw ModelImportException(
+                ModelImportErrorCode.DIGEST_MISMATCH,
+                "Model digest mismatch: expected ${expectedDigest.sha256}, computed ${copied.digest.sha256}",
+            )
+        }
     }
 
     private fun validateSize(expectedSize: Long) {
