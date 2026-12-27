@@ -113,11 +113,7 @@ internal object EmbeddedModelPolicy {
         )
     }
 
-    private fun bind(
-        model: GgufModelProfile,
-        generation: GenerationDefaults,
-        configuration: EmbeddedConfiguration,
-    ): ResolvedUseCase {
+    private fun bind(model: GgufModelProfile, generation: GenerationDefaults, configuration: EmbeddedConfiguration): ResolvedUseCase {
         val useCase =
             UseCaseProfile(
                 id = "embedded-local-text-v1",
