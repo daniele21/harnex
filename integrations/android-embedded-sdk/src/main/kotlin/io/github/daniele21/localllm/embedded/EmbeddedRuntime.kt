@@ -2,7 +2,6 @@ package io.github.daniele21.localllm.embedded
 
 import android.content.Context
 import android.os.Looper
-import io.github.daniele21.localllm.catalog.CuratedModelCatalog
 import io.github.daniele21.localllm.catalog.EmbeddedCatalogTargets
 import io.github.daniele21.localllm.contracts.ApplicationId
 import io.github.daniele21.localllm.contracts.ConversationMessage
@@ -84,7 +83,11 @@ private fun requireEmbeddedOpen(closed: AtomicBoolean) {
  * thread. Callbacks can arrive from runtime threads; the application dispatches them to its UI.
  * The application owns its conversation/history and sends an explicit message list for every turn.
  */
-class EmbeddedRuntime private constructor(context: Context, private val resolved: ResolvedUseCase) : AutoCloseable {
+class EmbeddedRuntime private constructor(
+    context: Context,
+    private val resolved: ResolvedUseCase,
+    val modelId: String,
+) : AutoCloseable {
     private val closed = AtomicBoolean(false)
     private val visionProjector = EmbeddedVisionProjector(context)
     private val modelStore = FileSystemModelStore(File(context.noBackupFilesDir, MODEL_DIRECTORY))
@@ -110,6 +113,7 @@ class EmbeddedRuntime private constructor(context: Context, private val resolved
 
     /** Optional multimodal capability keeps projector lifetime out of the text facade. */
     val vision: EmbeddedVisionCapability by lazy {
+        check(modelId == EmbeddedModelPolicy.INITIAL_MODEL_ID) { "Selected embedded model is text-only" }
         EmbeddedVisionCapability(
             projector = visionProjector,
             client = client,
@@ -124,7 +128,7 @@ class EmbeddedRuntime private constructor(context: Context, private val resolved
     }
 
     private val provisioning by lazy {
-        val release = CuratedModelCatalog.releases.single { it.id.modelId.value == EmbeddedModelPolicy.INITIAL_MODEL_ID }
+        val release = EmbeddedModelPolicy.releaseFor(modelId)
         require(EmbeddedCatalogTargets.LOCAL_TEXT_GENERATION in release.allowedTargets) {
             "Model is not authorized for embedded installation"
         }
@@ -158,7 +162,6 @@ class EmbeddedRuntime private constructor(context: Context, private val resolved
         )
     }
 
-    val modelId: String = EmbeddedModelPolicy.INITIAL_MODEL_ID
     val applicationId: ApplicationId = resolved.binding.applicationId
     val useCaseId: UseCaseId = resolved.binding.useCaseId
 
@@ -277,6 +280,9 @@ class EmbeddedRuntime private constructor(context: Context, private val resolved
     }
 
     companion object {
+        /** IDs accepted by this SDK build, not a list of downloaded models. */
+        fun supportedModelIds(): List<String> = EmbeddedModelPolicy.supportedModelIds()
+
         internal const val MODEL_DIRECTORY = "harnex-embedded-models"
         internal const val VERIFIED_DOWNLOAD_DIRECTORY = "harnex-embedded-verified-downloads"
         internal const val INSTALL_STAGING_DIRECTORY = "harnex-embedded-install-staging"
@@ -285,7 +291,7 @@ class EmbeddedRuntime private constructor(context: Context, private val resolved
         fun open(context: Context, configuration: EmbeddedConfiguration): EmbeddedRuntime {
             requireWorkerThread()
             val resolved = EmbeddedModelPolicy.resolve(configuration, Runtime.getRuntime().availableProcessors())
-            return EmbeddedRuntime(context.applicationContext, resolved)
+            return EmbeddedRuntime(context.applicationContext, resolved, configuration.modelId)
         }
 
         private fun requireWorkerThread() {
