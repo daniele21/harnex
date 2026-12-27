@@ -109,22 +109,6 @@ class FileSystemVerifiedDownloadAccess(rootDirectory: File, private val bufferSi
         override fun write(b: ByteArray, off: Int, len: Int) = Unit
     }
 
-    private fun linkPrivateFile(source: File, destination: File): Boolean {
-        require(!Files.isSymbolicLink(source.toPath()) && source.canonicalFile != destination.canonicalFile)
-        require(destination.isFile && destination.length() == 0L)
-        Files.delete(destination.toPath())
-        return try {
-            Files.createLink(destination.toPath(), source.toPath())
-            true
-        } catch (_: IOException) {
-            Files.createFile(destination.toPath())
-            false
-        } catch (_: UnsupportedOperationException) {
-            Files.createFile(destination.toPath())
-            false
-        }
-    }
-
     private fun copyAndDigest(source: File, destination: File, maximumBytes: Long): CopyDigestResult {
         val digest = MessageDigest.getInstance(SHA_256_ALGORITHM)
         val total =
@@ -190,5 +174,21 @@ class FileSystemVerifiedDownloadAccess(rootDirectory: File, private val bufferSi
         const val MAX_BUFFER_SIZE_BYTES = 1_048_576
         const val SHA_256_ALGORITHM = "SHA-256"
         val SHA_256 = Regex("^[0-9a-f]{64}$")
+    }
+}
+
+private fun linkPrivateFile(source: File, destination: File): Boolean {
+    require(!Files.isSymbolicLink(source.toPath()) && source.canonicalFile != destination.canonicalFile)
+    require(destination.isFile && destination.length() == 0L)
+    Files.delete(destination.toPath())
+    return try {
+        Files.createLink(destination.toPath(), source.toPath())
+        true
+    } catch (_: IOException) {
+        Files.createFile(destination.toPath())
+        false
+    } catch (_: UnsupportedOperationException) {
+        Files.createFile(destination.toPath())
+        false
     }
 }

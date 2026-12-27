@@ -43,12 +43,7 @@ class FileSystemModelStore(private val rootDirectory: File, private val bufferSi
         validateSource(source)
         val expectedDigest = canonicalImportDigest(artifact.digest)
         val expectedSize = artifact.sizeBytes
-        if (expectedSize < 0) {
-            throw ModelImportException(
-                ModelImportErrorCode.SIZE_MISMATCH,
-                "Expected model size must not be negative: $expectedSize",
-            )
-        }
+        validateSize(expectedSize)
 
         val destination = artifactFile(expectedDigest)
         existingImport(destination, expectedDigest, expectedSize)?.let { return it }
@@ -171,6 +166,15 @@ class FileSystemModelStore(private val rootDirectory: File, private val bufferSi
             totalBytes = entries.sumOf { it.sizeBytes },
             entries = entries,
         )
+    }
+
+    private fun validateSize(expectedSize: Long) {
+        if (expectedSize < 0) {
+            throw ModelImportException(
+                ModelImportErrorCode.SIZE_MISMATCH,
+                "Expected model size must not be negative: $expectedSize",
+            )
+        }
     }
 
     private fun validateSource(source: File) {
