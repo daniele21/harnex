@@ -4,7 +4,7 @@ One explicit model per runtime. Existing LocalMaind callers continue to request 
 
 ```kotlin
 // Worker thread. Select only after the user has reviewed applicable terms.
-val id = "medgemma-1.5-4b-it-q4-k-m"
+val id = "medgemma-2-e4b-it-ud-q3-k-xl"
 require(id in EmbeddedRuntime.supportedModelIds())
 val engine = EmbeddedRuntime.open(context, EmbeddedConfiguration(modelId = id))
 // Existing modelReadiness, verified download, install, prepare and session APIs apply.
@@ -15,6 +15,6 @@ Discovery indicates SDK eligibility only. Check readiness separately. No current
 
 ## Experimental device gate
 
-Unsloth [MedGemma 1.5 4B IT](https://huggingface.co/unsloth/medgemma-1.5-4b-it-GGUF/tree/3855f948626b7ae42bccd082757f15078c53e758) Q4_K_M, 2,489,894,976 bytes. See [Health AI Developer Foundations terms](https://developers.google.com/health-ai-developer-foundations/terms). SHA-256 from the pinned LFS manifest. Installation must verify the complete artifact. No weights in the SDK. No change to Host or phone playground eligibility. Catalog RAM numbers are planning assumptions, not tested thresholds.
+Unsloth [MedGemma 2 E4B IT](https://huggingface.co/unsloth/medgemma-2-E4B-it-GGUF/tree/2b6419abdd5464520b48c3e62415c9f18e5dd2c2) UD-Q3_K_XL, 4,588,408,032 bytes. See [Health AI Developer Foundations terms](https://developers.google.com/health-ai-developer-foundations/terms). SHA-256 from the pinned LFS manifest. Installation must verify the complete artifact. No weights in the SDK. No change to Host or phone playground eligibility. Catalog RAM numbers are planning assumptions, not tested thresholds.
 
 Candidate profile uses 4096 context, 256 token reserve, 128/64 batch, CPU up to four threads and mmap. Confirm free storage for download and staging. No clinical or physical-device qualification. Before promotion run SDK unit and lint gates, publish to isolated Maven staging, compile a clean external LocalMaind consumer and verify JNI packaging. On ARM64 verify download, interrupted resume, SHA, install, cold prepare, template admission, Italian text and JSON, cancellation, close, reopen offline and switch back to Qwen. Record first-token latency, peak PSS, sustained decode, thermal state and failures without recording case text. Verify the Qwen projector path still works independently.

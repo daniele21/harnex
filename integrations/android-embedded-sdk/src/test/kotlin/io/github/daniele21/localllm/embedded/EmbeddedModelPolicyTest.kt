@@ -35,17 +35,17 @@ class EmbeddedModelPolicyTest {
 
     @Test
     fun resolvesMedGemmaWithoutQwenGenerationSettingsOrArtifactFallback() {
-        val id = "medgemma-1.5-4b-it-q4-k-m"
+        val id = "medgemma-2-e4b-it-ud-q3-k-xl"
         assertEquals(listOf(EmbeddedModelPolicy.INITIAL_MODEL_ID, id), EmbeddedModelPolicy.supportedModelIds())
         val release = EmbeddedModelPolicy.releaseFor(id)
         val resolved = EmbeddedModelPolicy.resolve(EmbeddedConfiguration(id), 16)
         val artifact = resolved.model.artifact
         assertEquals(id, release.id.modelId.value)
         assertEquals(1, release.allowedTargets.size)
-        assertEquals("gemma3", artifact.architecture)
-        assertEquals("Q4_K_M", artifact.quantization)
-        assertEquals(2_489_894_976L, artifact.sizeBytes)
-        assertEquals("b31becdf4f39561800505514cce67681604fe449d04dd35c8c92fd7848c6d7bd", artifact.digest.sha256)
+        assertEquals("gemma4", artifact.architecture)
+        assertEquals("UD-Q3_K_XL", artifact.quantization)
+        assertEquals(4_588_408_032L, artifact.sizeBytes)
+        assertEquals("6d68942c6c9f70d657c05e40471c20b60c5bc9bc5cb5bc3cc4429c995aa9ca08", artifact.digest.sha256)
         assertEquals(release.artifact.digest, artifact.digest)
         assertTrue(release.artifact.downloadUri.path.endsWith("/" + artifact.fileName))
         assertEquals(4096, resolved.model.contextSize)
