@@ -48,21 +48,7 @@ class FileSystemModelStore(private val rootDirectory: File, private val bufferSi
         val destination = artifactFile(expectedDigest)
         existingImport(destination, expectedDigest, expectedSize)?.let { return it }
 
-        val stagingDirectory = File(rootDirectory, STAGING_DIRECTORY)
-        ensureDirectory(stagingDirectory)
-        val temporaryFile = if (adopt) {
-            source
-        } else {
-            try {
-                File.createTempFile("model-import-", ".part", stagingDirectory)
-            } catch (error: IOException) {
-                throw ModelImportException(
-                    ModelImportErrorCode.IO_FAILURE,
-                    "Unable to create a model import staging file",
-                    error,
-                )
-            }
-        }
+        val temporaryFile = if (adopt) source else newImportFile()
 
         try {
             val copied = if (adopt) DigestedFile(digest(source), source.length()) else copyAndDigest(source, temporaryFile)
@@ -155,6 +141,20 @@ class FileSystemModelStore(private val rootDirectory: File, private val bufferSi
             totalBytes = entries.sumOf { it.sizeBytes },
             entries = entries,
         )
+    }
+
+    private fun newImportFile(): File {
+        val stagingDirectory = File(rootDirectory, STAGING_DIRECTORY)
+        ensureDirectory(stagingDirectory)
+        return try {
+            File.createTempFile("model-import-", ".part", stagingDirectory)
+        } catch (error: IOException) {
+            throw ModelImportException(
+                ModelImportErrorCode.IO_FAILURE,
+                "Unable to create a model import staging file",
+                error,
+            )
+        }
     }
 
     private fun validateContent(copied: DigestedFile, expectedSize: Long, expectedDigest: ModelDigest) {
