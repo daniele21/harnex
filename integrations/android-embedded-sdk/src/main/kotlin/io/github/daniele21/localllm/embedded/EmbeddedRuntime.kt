@@ -298,6 +298,16 @@ class EmbeddedRuntime private constructor(
             return EmbeddedRuntime(context.applicationContext, resolved, configuration.modelId, visionMode)
         }
 
+        /** Explicit text-only benchmark. Never persist overrides or modify the default registry. */
+        fun openBenchmark(context: Context, configuration: EmbeddedConfiguration, threads: Int): EmbeddedRuntime {
+            requireWorkerThread()
+            val processors = Runtime.getRuntime().availableProcessors()
+            require(threads in 1..minOf(processors, 8))
+            val base = EmbeddedModelPolicy.resolve(configuration, processors)
+            val model = base.model.copy(cpuThreads = threads, batchThreads = threads)
+            return EmbeddedRuntime(context.applicationContext, base.copy(model = model), configuration.modelId, EmbeddedVisionMode.DISABLED)
+        }
+
         private fun requireWorkerThread() {
             val main = Looper.getMainLooper()
             check(main == null || Looper.myLooper() != main) {
