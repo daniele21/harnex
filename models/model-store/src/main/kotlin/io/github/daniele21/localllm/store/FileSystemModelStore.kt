@@ -31,46 +31,28 @@ class FileSystemModelStore(private val rootDirectory: File, private val bufferSi
         )
     }
 
-    override fun import(source: File, artifact: GgufArtifact): StoredModel {
+    override fun import(source: File, artifact: GgufArtifact): StoredModel = publish(source, artifact, false)
+
+    /** Consume an installer-owned immutable staging entry on the same filesystem. */
+    fun adoptStaged(source: File, artifact: GgufArtifact): StoredModel {
+        require(!Files.isSymbolicLink(source.toPath()))
+        return publish(source, artifact, true)
+    }
+
+    private fun publish(source: File, artifact: GgufArtifact, adopt: Boolean): StoredModel {
         validateSource(source)
         val expectedDigest = canonicalImportDigest(artifact.digest)
         val expectedSize = artifact.sizeBytes
-        if (expectedSize < 0) {
-            throw ModelImportException(
-                ModelImportErrorCode.SIZE_MISMATCH,
-                "Expected model size must not be negative: $expectedSize",
-            )
-        }
+        validateSize(expectedSize)
 
         val destination = artifactFile(expectedDigest)
         existingImport(destination, expectedDigest, expectedSize)?.let { return it }
 
-        val stagingDirectory = File(rootDirectory, STAGING_DIRECTORY)
-        ensureDirectory(stagingDirectory)
-        val temporaryFile = try {
-            File.createTempFile("model-import-", ".part", stagingDirectory)
-        } catch (error: IOException) {
-            throw ModelImportException(
-                ModelImportErrorCode.IO_FAILURE,
-                "Unable to create a model import staging file",
-                error,
-            )
-        }
+        val temporaryFile = if (adopt) source else newImportFile()
 
         try {
-            val copied = copyAndDigest(source, temporaryFile)
-            if (copied.sizeBytes != expectedSize) {
-                throw ModelImportException(
-                    ModelImportErrorCode.SIZE_MISMATCH,
-                    "Model size mismatch: expected $expectedSize bytes, copied ${copied.sizeBytes} bytes",
-                )
-            }
-            if (copied.digest != expectedDigest) {
-                throw ModelImportException(
-                    ModelImportErrorCode.DIGEST_MISMATCH,
-                    "Model digest mismatch: expected ${expectedDigest.sha256}, computed ${copied.digest.sha256}",
-                )
-            }
+            val copied = if (adopt) DigestedFile(digest(source), source.length()) else copyAndDigest(source, temporaryFile)
+            validateContent(copied, expectedSize, expectedDigest)
 
             ensureDirectory(destination.parentFile)
             existingImport(destination, expectedDigest, expectedSize)?.let { return it }
@@ -91,7 +73,7 @@ class FileSystemModelStore(private val rootDirectory: File, private val bufferSi
                 error,
             )
         } finally {
-            if (temporaryFile.exists()) temporaryFile.delete()
+            if (!adopt && temporaryFile.exists()) temporaryFile.delete()
         }
     }
 
@@ -159,6 +141,44 @@ class FileSystemModelStore(private val rootDirectory: File, private val bufferSi
             totalBytes = entries.sumOf { it.sizeBytes },
             entries = entries,
         )
+    }
+
+    private fun newImportFile(): File {
+        val stagingDirectory = File(rootDirectory, STAGING_DIRECTORY)
+        ensureDirectory(stagingDirectory)
+        return try {
+            File.createTempFile("model-import-", ".part", stagingDirectory)
+        } catch (error: IOException) {
+            throw ModelImportException(
+                ModelImportErrorCode.IO_FAILURE,
+                "Unable to create a model import staging file",
+                error,
+            )
+        }
+    }
+
+    private fun validateContent(copied: DigestedFile, expectedSize: Long, expectedDigest: ModelDigest) {
+        if (copied.sizeBytes != expectedSize) {
+            throw ModelImportException(
+                ModelImportErrorCode.SIZE_MISMATCH,
+                "Model size mismatch: expected $expectedSize bytes, copied ${copied.sizeBytes} bytes",
+            )
+        }
+        if (copied.digest != expectedDigest) {
+            throw ModelImportException(
+                ModelImportErrorCode.DIGEST_MISMATCH,
+                "Model digest mismatch: expected ${expectedDigest.sha256}, computed ${copied.digest.sha256}",
+            )
+        }
+    }
+
+    private fun validateSize(expectedSize: Long) {
+        if (expectedSize < 0) {
+            throw ModelImportException(
+                ModelImportErrorCode.SIZE_MISMATCH,
+                "Expected model size must not be negative: $expectedSize",
+            )
+        }
     }
 
     private fun validateSource(source: File) {

@@ -28,6 +28,7 @@ class EmbeddedVisionCapability internal constructor(
     private val verifyOwner: () -> Unit,
     private val isClosed: () -> Boolean,
 ) {
+    @Volatile
     private var projectorVerified = false
 
     fun readiness(): Boolean {
@@ -41,6 +42,7 @@ class EmbeddedVisionCapability internal constructor(
         cancellationToken: DownloadCancellationToken = NeverCancelled,
     ) {
         verifyOwner()
+        projectorVerified = false
         projector.ensureReady(
             cancel = DownloadCancellationToken { isClosed() || cancellationToken.isCancelled() },
             progress = observer,

@@ -2,7 +2,6 @@ package io.github.daniele21.localllm.embedded
 
 import android.content.Context
 import android.os.Looper
-import io.github.daniele21.localllm.catalog.CuratedModelCatalog
 import io.github.daniele21.localllm.catalog.EmbeddedCatalogTargets
 import io.github.daniele21.localllm.contracts.ApplicationId
 import io.github.daniele21.localllm.contracts.ConversationMessage
@@ -84,9 +83,14 @@ private fun requireEmbeddedOpen(closed: AtomicBoolean) {
  * thread. Callbacks can arrive from runtime threads; the application dispatches them to its UI.
  * The application owns its conversation/history and sends an explicit message list for every turn.
  */
-class EmbeddedRuntime private constructor(context: Context, private val resolved: ResolvedUseCase) : AutoCloseable {
+class EmbeddedRuntime private constructor(
+    context: Context,
+    private val resolved: ResolvedUseCase,
+    val modelId: String,
+    val visionMode: EmbeddedVisionMode,
+) : AutoCloseable {
     private val closed = AtomicBoolean(false)
-    private val visionProjector = EmbeddedVisionProjector(context)
+    private val visionProjector = EmbeddedVisionProjector(context, EmbeddedVisionPolicy.resolve(modelId), visionMode)
     private val modelStore = FileSystemModelStore(File(context.noBackupFilesDir, MODEL_DIRECTORY))
     private val registry =
         object : ModelProfileRegistry {
@@ -103,7 +107,7 @@ class EmbeddedRuntime private constructor(context: Context, private val resolved
             modelStore = modelStore,
             backend = LlamaCppInferenceBackend(
                 nativeLibraryDir = File(context.applicationInfo.nativeLibraryDir),
-                visionProjectorFile = visionProjector.file,
+                visionProjectorFile = visionProjector.file.takeUnless { visionMode == EmbeddedVisionMode.DISABLED },
             ),
         )
     private val client: LocalLlmClient = InProcessLocalLlmClient(runtime)
@@ -124,7 +128,7 @@ class EmbeddedRuntime private constructor(context: Context, private val resolved
     }
 
     private val provisioning by lazy {
-        val release = CuratedModelCatalog.releases.single { it.id.modelId.value == EmbeddedModelPolicy.INITIAL_MODEL_ID }
+        val release = EmbeddedModelPolicy.releaseFor(modelId)
         require(EmbeddedCatalogTargets.LOCAL_TEXT_GENERATION in release.allowedTargets) {
             "Model is not authorized for embedded installation"
         }
@@ -144,7 +148,8 @@ class EmbeddedRuntime private constructor(context: Context, private val resolved
         val verifiedAccess = FileSystemVerifiedDownloadAccess(downloadRoot)
         val installer =
             VerifiedModelInstaller(
-                stagingDirectory = File(context.cacheDir, INSTALL_STAGING_DIRECTORY),
+                stagingDirectory = File(context.noBackupFilesDir, INSTALL_STAGING_DIRECTORY),
+                usePrivateStaging = true,
                 verifiedDownloads = verifiedAccess,
                 inspector = LlamaCppGgufArtifactInspector(),
                 modelStore = modelStore,
@@ -158,7 +163,6 @@ class EmbeddedRuntime private constructor(context: Context, private val resolved
         )
     }
 
-    val modelId: String = EmbeddedModelPolicy.INITIAL_MODEL_ID
     val applicationId: ApplicationId = resolved.binding.applicationId
     val useCaseId: UseCaseId = resolved.binding.useCaseId
 
@@ -277,15 +281,31 @@ class EmbeddedRuntime private constructor(context: Context, private val resolved
     }
 
     companion object {
+        /** IDs accepted by this SDK build, not a list of downloaded models. */
+        fun supportedModelIds(): List<String> = EmbeddedModelPolicy.supportedModelIds()
+
         internal const val MODEL_DIRECTORY = "harnex-embedded-models"
         internal const val VERIFIED_DOWNLOAD_DIRECTORY = "harnex-embedded-verified-downloads"
         internal const val INSTALL_STAGING_DIRECTORY = "harnex-embedded-install-staging"
 
         /** No Binder service, Host installation, Host authorization or prompt-content audit store. */
-        fun open(context: Context, configuration: EmbeddedConfiguration): EmbeddedRuntime {
+        fun open(context: Context, configuration: EmbeddedConfiguration): EmbeddedRuntime =
+            open(context, configuration, EmbeddedVisionMode.ON_DEMAND)
+
+        fun open(context: Context, configuration: EmbeddedConfiguration, visionMode: EmbeddedVisionMode): EmbeddedRuntime {
             requireWorkerThread()
             val resolved = EmbeddedModelPolicy.resolve(configuration, Runtime.getRuntime().availableProcessors())
-            return EmbeddedRuntime(context.applicationContext, resolved)
+            return EmbeddedRuntime(context.applicationContext, resolved, configuration.modelId, visionMode)
+        }
+
+        /** Explicit text-only benchmark. Never persist overrides or modify the default registry. */
+        fun openBenchmark(context: Context, configuration: EmbeddedConfiguration, threads: Int): EmbeddedRuntime {
+            requireWorkerThread()
+            val processors = Runtime.getRuntime().availableProcessors()
+            require(threads in 1..minOf(processors, 8))
+            val base = EmbeddedModelPolicy.resolve(configuration, processors)
+            val model = base.model.copy(cpuThreads = threads, batchThreads = threads)
+            return EmbeddedRuntime(context.applicationContext, base.copy(model = model), configuration.modelId, EmbeddedVisionMode.DISABLED)
         }
 
         private fun requireWorkerThread() {

@@ -12,7 +12,7 @@ import org.junit.Test
 
 class EmbeddedModelPolicyTest {
     @Test
-    fun mapsTheSingleReviewedModelToStatelessTextInference() {
+    fun mapsTheOriginalQwenModelToStatelessTextInference() {
         val resolved =
             EmbeddedModelPolicy.resolve(
                 EmbeddedConfiguration(
@@ -31,6 +31,31 @@ class EmbeddedModelPolicyTest {
         assertEquals("Only answer questions in Italian.", resolved.useCase.systemPrompt)
         assertFalse(resolved.useCase.cachePolicy.reuseStatelessContext)
         assertFalse(resolved.useCase.cachePolicy.enableDeterministicResultCache)
+    }
+
+    @Test
+    fun resolvesMedGemmaWithoutQwenGenerationSettingsOrArtifactFallback() {
+        val id = "medgemma-2-e4b-it-ud-q3-k-xl"
+        assertEquals(listOf(EmbeddedModelPolicy.INITIAL_MODEL_ID, id), EmbeddedModelPolicy.supportedModelIds())
+        val release = EmbeddedModelPolicy.releaseFor(id)
+        val resolved = EmbeddedModelPolicy.resolve(EmbeddedConfiguration(id), 16)
+        val artifact = resolved.model.artifact
+        assertEquals(id, release.id.modelId.value)
+        assertEquals(1, release.allowedTargets.size)
+        assertEquals("gemma4", artifact.architecture)
+        assertEquals("UD-Q3_K_XL", artifact.quantization)
+        assertEquals(4_588_408_032L, artifact.sizeBytes)
+        assertEquals("6d68942c6c9f70d657c05e40471c20b60c5bc9bc5cb5bc3cc4429c995aa9ca08", artifact.digest.sha256)
+        assertEquals(release.artifact.digest, artifact.digest)
+        assertTrue(release.artifact.downloadUri.path.endsWith("/" + artifact.fileName))
+        assertEquals(4096, resolved.model.contextSize)
+        assertEquals(4, resolved.model.cpuThreads)
+        assertEquals(1, EmbeddedModelPolicy.resolve(EmbeddedConfiguration(id), 0).model.cpuThreads)
+        assertEquals("NONE", resolved.useCase.generationDefaults.reasoningStreamProtocol.name)
+        assertFalse(resolved.model.runtimeCapabilities.supportsStatelessContextReuse)
+        assertThrows(IllegalArgumentException::class.java) {
+            EmbeddedModelPolicy.releaseFor("medgemma-unknown")
+        }
     }
 
     @Test

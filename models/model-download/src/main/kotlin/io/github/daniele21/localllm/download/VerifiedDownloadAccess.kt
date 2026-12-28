@@ -45,7 +45,14 @@ class FileSystemVerifiedDownloadAccess(rootDirectory: File, private val bufferSi
         }
     }
 
-    override fun copyTo(request: VerifiedDownloadCopyRequest, destination: File): VerifiedDownloadCopyResult {
+    override fun copyTo(request: VerifiedDownloadCopyRequest, destination: File): VerifiedDownloadCopyResult =
+        stage(request, destination, false)
+
+    /** Only for private, read-only installer staging. Never hand a link to a mutable consumer. */
+    fun stageForInstall(request: VerifiedDownloadCopyRequest, destination: File): VerifiedDownloadCopyResult =
+        stage(request, destination, true)
+
+    private fun stage(request: VerifiedDownloadCopyRequest, destination: File, link: Boolean): VerifiedDownloadCopyResult {
         val expectedDigest =
             canonicalDigest(request.expectedDigest)
                 ?: return failure(VerifiedDownloadAccessFailureCode.INVALID_DESCRIPTOR)
@@ -67,7 +74,15 @@ class FileSystemVerifiedDownloadAccess(rootDirectory: File, private val bufferSi
         }
 
         return try {
-            val copied = copyAndDigest(source, destination, request.expectedSizeBytes)
+            val copied = if (link && linkPrivateFile(source, destination)) {
+                val digest = MessageDigest.getInstance(SHA_256_ALGORITHM)
+                val total = FileInputStream(destination).use {
+                    copyStream(it, DiscardOutput, digest, request.expectedSizeBytes)
+                }
+                finishDigest(digest, total, request.expectedSizeBytes)
+            } else {
+                copyAndDigest(source, destination, request.expectedSizeBytes)
+            }
             when {
                 copied.sizeBytes != request.expectedSizeBytes -> {
                     destination.delete()
@@ -89,6 +104,11 @@ class FileSystemVerifiedDownloadAccess(rootDirectory: File, private val bufferSi
 
     override fun discard(handle: VerifiedDownloadHandle): Boolean = fileStore.discard(handle)
 
+    private object DiscardOutput : OutputStream() {
+        override fun write(b: Int) = Unit
+        override fun write(b: ByteArray, off: Int, len: Int) = Unit
+    }
+
     private fun copyAndDigest(source: File, destination: File, maximumBytes: Long): CopyDigestResult {
         val digest = MessageDigest.getInstance(SHA_256_ALGORITHM)
         val total =
@@ -97,6 +117,10 @@ class FileSystemVerifiedDownloadAccess(rootDirectory: File, private val bufferSi
                     copyStream(input, output, digest, maximumBytes).also { output.fd.sync() }
                 }
             }
+        return finishDigest(digest, total, maximumBytes)
+    }
+
+    private fun finishDigest(digest: MessageDigest, total: Long, maximumBytes: Long): CopyDigestResult {
         if (total > maximumBytes) {
             return CopyDigestResult(digest = null, sizeBytes = total)
         }
@@ -150,5 +174,21 @@ class FileSystemVerifiedDownloadAccess(rootDirectory: File, private val bufferSi
         const val MAX_BUFFER_SIZE_BYTES = 1_048_576
         const val SHA_256_ALGORITHM = "SHA-256"
         val SHA_256 = Regex("^[0-9a-f]{64}$")
+    }
+}
+
+private fun linkPrivateFile(source: File, destination: File): Boolean {
+    require(!Files.isSymbolicLink(source.toPath()) && source.canonicalFile != destination.canonicalFile)
+    require(destination.isFile && destination.length() == 0L)
+    Files.delete(destination.toPath())
+    return try {
+        Files.createLink(destination.toPath(), source.toPath())
+        true
+    } catch (_: IOException) {
+        Files.createFile(destination.toPath())
+        false
+    } catch (_: UnsupportedOperationException) {
+        Files.createFile(destination.toPath())
+        false
     }
 }
