@@ -1,13 +1,7 @@
 package io.github.daniele21.localllm.embedded
 
 /** Fixed prompt and model belong to the caller. Never retain prompts or output in results. */
-data class LabMeasurement(
-    val tokens: Int,
-    val tokensPerSecond: Double,
-    val firstTokenMs: Long?,
-    val elapsedMs: Long,
-    val peakPssKiB: Long,
-)
+data class LabMeasurement(val tokens: Int, val tokensPerSecond: Double, val firstTokenMs: Long?, val elapsedMs: Long, val peakPssKiB: Long)
 
 data class LabResult(val threads: Int, val samples: List<LabMeasurement>) {
     val averageSpeed: Double get() = samples.map { it.tokensPerSecond }.average()
